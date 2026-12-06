@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Cardylet</title>
+
+  <!-- PWA & App Icon Config -->
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./logo.png">
+  <link rel="apple-touch-icon" href="./logo.png">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/interactjs/dist/interact.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #020617;
+      color: #f8fafc;
+      overscroll-behavior-y: contain;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .credit-card-ratio {
+      aspect-ratio: 1.586 / 1;
+    }
+    .draggable-item {
+      touch-action: none;
+      user-select: none;
+      position: absolute;
+      cursor: grab;
+    }
+    .draggable-item.selected {
+      outline: 2px dashed #38bdf8;
+      outline-offset: 3px;
+    }
+
+    /* Animasi Kemunculan Kartu */
+    @keyframes cardPopIn {
+      0% {
+        opacity: 0;
+        transform: translateY(22px) scale(0.96);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .animate-card-in {
+      opacity: 0;
+      animation: cardPopIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Efek Tumpukan Apple Wallet */
+    .wallet-stack-item {
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 -8px 20px -4px rgba(0, 0, 0, 0.55);
+    }
+    .wallet-stack-item:not(:first-child) {
+      margin-top: -135px;
+    }
+    .wallet-stack-item:hover {
+      transform: translateY(-6px);
+    }
+
+    /* Skeleton Shimmer */
+    @keyframes shimmer {
+      100% { transform: translateX(100%); }
+    }
+    .skeleton-box {
+      position: relative;
+      overflow: hidden;
+      background-color: #1e293b;
+    }
+    .skeleton-box::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      transform: translateX(-100%);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent);
+      animation: shimmer 1.4s infinite;
+    }
+
+    ::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center bg-slate-950">
+
+  <!-- MOBILE CONTAINER -->
+  <div id="app" class="w-full max-w-md bg-slate-900 min-h-screen relative flex flex-col shadow-2xl overflow-x-hidden">
+
+    <!-- LOADING OVERLAY -->
+    <div id="loader" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center">
+      <div class="w-10 h-10 border-4 border-sky-500 border-t-transparent rounded-full animate-spin"></div>
+      <p id="loader-text" class="mt-3 text-sm text-slate-300 font-medium">Memproses...</p>
+    </div>
+
+    <!-- ==================== 1. LOGIN VIEW ==================== -->
+    <div id="view-login" class="hidden flex-1 flex flex-col justify-center px-8">
+      <div class="mb-8 text-center">
+        <img src="./logo.png" alt="Cardylet Logo" onerror="this.style.display='none'; document.getElementById('fallback-logo').style.display='flex';"
+          class="w-20 h-20 object-contain mx-auto mb-4 drop-shadow-xl">
+        <div id="fallback-logo" style="display:none;" class="w-16 h-16 bg-gradient-to-tr from-rose-500 to-sky-600 rounded-2xl mx-auto items-center justify-center shadow-lg mb-4">
+          <i class="fa-solid fa-wallet text-2xl text-white"></i>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Cardylet</h1>
+        <p class="text-xs text-slate-400 mt-1">Personal Digital Member Wallet</p>
+      </div>
+
+      <form onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Username</label>
+          <input type="text" id="login-user" required autocomplete="off"
+            class="w-full mt-1.5 px-4 py-3 bg-slate-800/80 border border-slate-700 rounded-xl text-white text-sm focus:outline-none focus:border-sky-500"
+            placeholder="Masukkan username">
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">PIN (6 Digit)</label>
+          <input type="password" id="login-pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" required
+            class="w-full mt-1.5 px-4 py-3 bg-slate-800/80 border border-slate-700 rounded-xl text-white text-sm tracking-widest focus:outline-none focus:border-sky-500"
+            placeholder="••••••">
+        </div>
+        <button type="submit"
+          class="w-full py-3.5 mt-2 bg-sky-500 hover:bg-sky-400 active:scale-[0.98] transition text-slate-950 font-bold rounded-xl text-sm shadow-lg shadow-sky-500/25">
+          Buka Wallet
+        </button>
+      </form>
+    </div>
+
+    <!-- ==================== MAIN APP SHELL ==================== -->
+    <div id="main-shell" class="hidden flex-1 flex flex-col pb-24">
+
+      <!-- TOP HEADER -->
+      <header class="px-5 pt-6 pb-3 flex items-center justify-between sticky top-0 z-20 bg-slate-900/90 backdrop-blur-md">
+        <div class="flex items-center gap-3">
+          <img src="./logo.png" alt="Logo" onerror="this.style.display='none'" class="w-8 h-8 object-contain">
+          <div>
+            <h1 id="header-title" class="text-xl font-extrabold text-white tracking-tight leading-none">Cardylet</h1>
+            <p id="header-subtitle" class="text-[11px] text-slate-400 mt-1">Koleksi Kartu Member</p>
+          </div>
+        </div>
+        <button onclick="syncCards(true)" class="w-9 h-9 rounded-full bg-slate-800 flex items-center justify-center text-slate-300 active:rotate-180 transition-transform duration-500" title="Sync Data">
+          <i class="fa-solid fa-arrows-rotate text-xs"></i>
+        </button>
+      </header>
+
+      <!-- ==================== 2. HOME VIEW ==================== -->
+      <div id="view-home" class="px-5 flex-1 flex flex-col">
+        <!-- Search, Filter, Sort & View Toggle -->
+        <div class="space-y-2.5 mb-5">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+            <input type="text" id="search-input" oninput="resetAndRender()" placeholder="Cari nama kartu atau nomor..."
+              class="w-full pl-9 pr-4 py-2 bg-slate-800/90 border border-slate-700/70 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500">
+          </div>
+          <div class="flex gap-2">
+            <select id="filter-category" onchange="resetAndRender()"
+              class="flex-1 min-w-0 px-2.5 py-2 bg-slate-800/90 border border-slate-700/70 rounded-xl text-xs text-slate-200 focus:outline-none">
+              <option value="ALL">Semua Kategori</option>
+            </select>
+            <select id="sort-by" onchange="resetAndRender()"
+              class="flex-1 min-w-0 px-2.5 py-2 bg-slate-800/90 border border-slate-700/70 rounded-xl text-xs text-slate-200 focus:outline-none">
+              <option value="newest">Terbaru</option>
+              <option value="oldest">Terlama</option>
+              <option value="az">Nama (A - Z)</option>
+              <option value="za">Nama (Z - A)</option>
+            </select>
+            <button onclick="toggleLayoutMode()" id="btn-layout-toggle" title="Ganti Tampilan Kartu"
+              class="px-3 py-2 bg-slate-800/90 border border-slate-700/70 rounded-xl text-xs text-sky-400 hover:bg-slate-800 flex items-center justify-center">
+              <i class="fa-solid fa-grip"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Skeleton Loading Container -->
+        <div id="skeleton-list" class="hidden space-y-3 flex-1">
+          <div class="w-full credit-card-ratio rounded-2xl skeleton-box border border-slate-800"></div>
+          <div class="w-full credit-card-ratio rounded-2xl skeleton-box border border-slate-800 -mt-32 shadow-xl"></div>
+          <div class="w-full credit-card-ratio rounded-2xl skeleton-box border border-slate-800 -mt-32 shadow-xl"></div>
+        </div>
+
+        <!-- Cards Container -->
+        <div id="cards-list" class="flex-1"></div>
+
+        <!-- Pagination Controls -->
+        <div id="pagination-bar" class="hidden mt-6 flex items-center justify-between bg-slate-800/60 px-4 py-2.5 rounded-xl border border-slate-800">
+          <button onclick="changePage(-1)" id="btn-prev" class="text-xs font-semibold text-sky-400 disabled:text-slate-600">
+            <i class="fa-solid fa-chevron-left mr-1"></i> Prev
+          </button>
+          <span id="page-info" class="text-xs text-slate-400 font-medium">Hal 1 / 1</span>
+          <button onclick="changePage(1)" id="btn-next" class="text-xs font-semibold text-sky-400 disabled:text-slate-600">
+            Next <i class="fa-solid fa-chevron-right ml-1"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== 3. CARD STUDIO (+ / EDIT) ==================== -->
+      <div id="view-studio" class="hidden px-5 flex-1 flex flex-col space-y-4">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] text-slate-400 font-semibold">Nama Kartu *</label>
+            <input type="text" id="card-title" placeholder="Contoh: MyPertamina"
+              class="w-full mt-1 px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500">
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 font-semibold">Kategori</label>
+            <input type="text" id="card-category" list="category-suggestions" autocomplete="off" placeholder="Ketik / pilih kategori"
+              class="w-full mt-1 px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500">
+            <datalist id="category-suggestions"></datalist>
+          </div>
+        </div>
+
+        <!-- LIVE DESIGN CANVAS -->
+        <div>
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-[11px] font-semibold text-slate-400">Preview Kanvas (Drag elemen untuk geser)</span>
+            <button onclick="deselectAll()" class="text-[10px] text-sky-400">Selesai Geser</button>
+          </div>
+          <div id="design-canvas" onclick="if(event.target===this) deselectAll()"
+            class="w-full credit-card-ratio rounded-2xl relative overflow-hidden shadow-xl border border-slate-700 bg-gradient-to-br from-indigo-600 to-slate-900">
+          </div>
+        </div>
+
+        <!-- SELECTED ELEMENT CONTROLS -->
+        <div id="element-controls" class="hidden bg-slate-800/90 p-3 rounded-xl border border-sky-500/40 space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-bold text-sky-400"><i class="fa-solid fa-sliders mr-1"></i> Edit Elemen Terpilih</span>
+            <button onclick="deleteSelectedLayer()" class="text-xs text-rose-400 font-semibold"><i class="fa-solid fa-trash"></i> Hapus</button>
+          </div>
+          <div id="text-edit-group" class="hidden space-y-2">
+            <input type="text" id="edit-text-val" oninput="updateSelectedLayer('text', this.value)"
+              class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white">
+            <div class="flex items-center gap-2">
+              <label class="text-[11px] text-slate-400">Warna:</label>
+              <input type="color" id="edit-text-color" oninput="updateSelectedLayer('color', this.value)" class="w-7 h-7 rounded bg-transparent border-0">
+              <label class="text-[11px] text-slate-400 ml-2">Ukuran:</label>
+              <input type="range" id="edit-text-size" min="10" max="36" oninput="updateSelectedLayer('size', this.value)" class="flex-1 accent-sky-500">
+            </div>
+          </div>
+          <div id="size-edit-group" class="hidden flex items-center gap-2">
+            <label class="text-[11px] text-slate-400">Lebar Elemen:</label>
+            <input type="range" id="edit-item-width" min="30" max="260" oninput="updateSelectedLayer('width', this.value)" class="flex-1 accent-sky-500">
+          </div>
+        </div>
+
+        <!-- STUDIO TOOLBAR -->
+        <div class="bg-slate-800/60 p-3 rounded-2xl border border-slate-800 space-y-2.5">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Desain & Tambah Elemen</p>
+
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 bg-slate-900/70 px-2.5 py-1.5 rounded-xl border border-slate-700/60">
+              <input type="color" id="bg-color-1" value="#4f46e5" onchange="updateBgGradient()" title="Warna Gradient 1" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0">
+              <input type="color" id="bg-color-2" value="#0f172a" onchange="updateBgGradient()" title="Warna Gradient 2" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0">
+            </div>
+
+            <div class="flex items-center gap-2 flex-1 justify-end">
+              <label title="Upload Background Kartu"
+                class="w-11 h-10 bg-slate-700/90 hover:bg-slate-600 active:scale-95 transition rounded-xl flex items-center justify-center text-amber-400 cursor-pointer shadow">
+                <i class="fa-solid fa-panorama text-base"></i>
+                <input type="file" accept="image/*" onchange="handleBgUpload(event)" class="hidden">
+              </label>
+
+              <button type="button" onclick="addTextLayer()" title="Tambah Teks Bebas"
+                class="w-11 h-10 bg-slate-700/90 hover:bg-slate-600 active:scale-95 transition rounded-xl flex items-center justify-center text-sky-400 shadow">
+                <i class="fa-solid fa-font text-base"></i>
+              </button>
+
+              <label title="Tambah Gambar / Logo Kecil"
+                class="w-11 h-10 bg-slate-700/90 hover:bg-slate-600 active:scale-95 transition rounded-xl flex items-center justify-center text-emerald-400 cursor-pointer shadow">
+                <i class="fa-regular fa-image text-base"></i>
+                <input type="file" accept="image/*" onchange="handleStickerUpload(event)" class="hidden">
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- QR / BARCODE CONFIGURATION -->
+        <div class="bg-slate-800/60 p-3 rounded-2xl border border-slate-800 space-y-2.5">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">QR Code / Barcode (Opsional)</p>
+          <select id="code-type" onchange="toggleCodeInput()" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white">
+            <option value="NONE">Tanpa Barcode / QR Code</option>
+            <option value="QR_GEN">Generate QR Code dari Teks/Nomor</option>
+            <option value="BAR_GEN">Generate Barcode (Code128) dari Nomor</option>
+            <option value="IMG_UPLOAD">Upload Gambar QR / Barcode</option>
+          </select>
+
+          <div id="code-gen-box" class="hidden">
+            <input type="text" id="code-value" placeholder="Masukkan nomor member / kode..."
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white">
+          </div>
+
+          <div id="code-upload-box" class="hidden">
+            <label class="block w-full py-2.5 px-3 bg-slate-700/80 rounded-xl text-xs text-center font-medium cursor-pointer">
+              <i class="fa-solid fa-qrcode mr-1 text-sky-400"></i> Pilih Foto QR / Barcode
+              <input type="file" accept="image/*" onchange="handleCodeImgUpload(event)" class="hidden">
+            </label>
+            <p id="code-file-status" class="text-[10px] text-emerald-400 mt-1 text-center hidden">Gambar siap diupload!</p>
+          </div>
+        </div>
+
+        <!-- SAVE / CANCEL BUTTONS -->
+        <div class="flex gap-2.5 pt-2">
+          <button onclick="switchTab('home')" class="flex-1 py-3 bg-slate-800 text-slate-300 font-bold rounded-xl text-xs">Batal</button>
+          <button onclick="saveCardToServer()" class="flex-[2] py-3 bg-sky-500 text-slate-950 font-bold rounded-xl text-xs shadow-lg shadow-sky-500/20">
+            <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Simpan Kartu
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== 4. PROFILE VIEW ==================== -->
+      <div id="view-profile" class="hidden px-5 flex-1 flex flex-col">
+        <div class="bg-slate-800/70 border border-slate-700/60 rounded-3xl p-6 text-center mt-4">
+          <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-rose-500 to-sky-600 mx-auto flex items-center justify-center text-2xl font-extrabold text-white shadow-lg">
+            MG
+          </div>
+          <h2 class="text-lg font-bold text-white mt-4">Muhammad Ghiyats Ristiana</h2>
+          <p class="text-xs text-sky-400 font-medium">@kanghiyats</p>
+
+          <div class="grid grid-cols-2 gap-3 mt-6 pt-6 border-t border-slate-700/60">
+            <div class="bg-slate-900/80 p-3 rounded-2xl">
+              <p id="stat-total-cards" class="text-xl font-extrabold text-white">0</p>
+              <p class="text-[11px] text-slate-400">Total Kartu</p>
+            </div>
+            <div class="bg-slate-900/80 p-3 rounded-2xl">
+              <p id="stat-total-cats" class="text-xl font-extrabold text-white">0</p>
+              <p class="text-[11px] text-slate-400">Kategori</p>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="handleLogout()" class="mt-auto mb-4 w-full py-3.5 bg-rose-500/10 border border-rose-500/30 text-rose-400 font-bold rounded-xl text-xs">
+          <i class="fa-solid fa-right-from-bracket mr-1.5"></i> Keluar Akun
+        </button>
+      </div>
+
+      <!-- ==================== BOTTOM NAVIGATION ==================== -->
+      <nav class="fixed bottom-0 w-full max-w-md bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-8 py-2.5 flex items-center justify-between z-30">
+        <button onclick="switchTab('home')" id="nav-home" class="flex flex-col items-center text-sky-400">
+          <i class="fa-solid fa-layer-group text-lg"></i>
+          <span class="text-[10px] font-semibold mt-1">Home</span>
+        </button>
+
+        <button onclick="openNewCardStudio()" class="w-13 h-13 -mt-7 bg-gradient-to-tr from-sky-500 to-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-sky-500/30 active:scale-95 transition p-3.5">
+          <i class="fa-solid fa-plus text-xl"></i>
+        </button>
+
+        <button onclick="switchTab('profile')" id="nav-profile" class="flex flex-col items-center text-slate-500">
+          <i class="fa-solid fa-user text-lg"></i>
+          <span class="text-[10px] font-semibold mt-1">Profile</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== MODAL DETAIL KARTU (SCAN MODE) ==================== -->
+    <div id="card-modal" class="hidden fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-md flex flex-col justify-between p-6 max-w-md mx-auto">
+      <div class="flex justify-between items-center">
+        <div>
+          <span id="modal-category" class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-400">Kategori</span>
+          <h2 id="modal-title" class="text-lg font-extrabold text-white mt-1">Nama Kartu</h2>
+        </div>
+        <button onclick="closeCardModal()" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="space-y-5 my-auto">
+        <div id="modal-card-preview" class="w-full credit-card-ratio rounded-2xl relative overflow-hidden shadow-2xl border border-slate-700"></div>
+
+        <div id="modal-code-box" class="hidden bg-white p-5 rounded-2xl flex flex-col items-center justify-center shadow-xl">
+          <div id="modal-code-render" class="flex justify-center items-center"></div>
+          <p id="modal-code-text" class="text-slate-900 font-mono font-bold text-xs mt-2 tracking-widest"></p>
+        </div>
+      </div>
+
+      <div class="flex gap-3">
+        <button onclick="editCurrentCard()" class="flex-1 py-3 bg-slate-800 text-sky-400 font-bold rounded-xl text-xs">
+          <i class="fa-solid fa-pen-to-square mr-1"></i> Edit Desain
+        </button>
+        <button onclick="deleteCurrentCard()" class="py-3 px-4 bg-rose-500/15 text-rose-400 font-bold rounded-xl text-xs">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ==================== KONFIGURASI API GAS ====================
+    // Ganti string di bawah ini dengan URL Web App GAS (/exec) milikmu!
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz1xcVgDSWAgAhy77xgwTxAvIntuUkVJg-8-9jvQpxngSRcerEQXVTJHgnDOpfXELBm/exec';
+
+    async function callApi(payload) {
+      if (!GAS_API_URL || GAS_API_URL.includes('MASUKKAN_URL')) {
+        throw new Error('URL Web App GAS belum diisi di kode index.html!');
+      }
+      const response = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return await response.json();
+    }
+
+    // ==================== STATE & AUTH ====================
+    let VALID_U_HASH = '';
+    let VALID_P_HASH = '';
+
+    let authSession = null;
+    let allCards = [];
+    let currentPage = 1;
+    let layoutMode = 'stack';
+    let activeModalCard = null;
+
+    let studioState = {
+      id: null,
+      created_at: null,
+      bgType: 'gradient',
+      bgColor1: '#4f46e5',
+      bgColor2: '#0f172a',
+      bgImage: '',
+      codeImage: '',
+      layers: [],
+      selectedLayerId: null
+    };
+
+    async function sha256(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    window.onload = async () => {
+      VALID_U_HASH = await sha256(atob('a2FuZ2hpeWF0cw=='));
+      VALID_P_HASH = await sha256(atob('MTQwNzk1'));
+
+      const savedLayout = localStorage.getItem('cardylet_layout');
+      if (savedLayout) layoutMode = savedLayout;
+      updateLayoutToggleIcon();
+
+      const savedAuth = localStorage.getItem('cardylet_auth');
+      if (savedAuth) {
+        authSession = JSON.parse(savedAuth);
+        if (authSession.uHash === VALID_U_HASH && authSession.pHash === VALID_P_HASH) {
+          initApp();
+          return;
+        }
+      }
+      document.getElementById('view-login').classList.remove('hidden');
+    };
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('login-user').value.trim();
+      const p = document.getElementById('login-pin').value.trim();
+      const uHash = await sha256(u);
+      const pHash = await sha256(p);
+
+      if (uHash === VALID_U_HASH && pHash === VALID_P_HASH) {
+        authSession = { uHash, pHash };
+        localStorage.setItem('cardylet_auth', JSON.stringify(authSession));
+        initApp();
+      } else {
+        alert('Username atau PIN salah bre!');
+      }
+    }
+
+    function handleLogout() {
+      localStorage.removeItem('cardylet_auth');
+      location.reload();
+    }
+
+    function initApp() {
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('main-shell').classList.remove('hidden');
+
+      const cached = localStorage.getItem('cardylet_cards');
+      if (cached) {
+        allCards = JSON.parse(cached);
+        document.getElementById('header-subtitle').innerText = `${allCards.length} Kartu Tersimpan`;
+        populateCategories();
+        renderCards();
+        syncCards(false);
+      } else {
+        syncCards(true);
+      }
+    }
+
+    async function syncCards(showSkeleton = true) {
+      if (showSkeleton) setHomeSkeleton(true);
+      try {
+        const res = await callApi({ action: 'getCards', auth: authSession });
+        setHomeSkeleton(false);
+        if (res.status === 'success') {
+          allCards = res.cards || [];
+          localStorage.setItem('cardylet_cards', JSON.stringify(allCards));
+          document.getElementById('header-subtitle').innerText = `${allCards.length} Kartu Tersimpan`;
+          populateCategories();
+          renderCards();
+        } else {
+          alert('Error: ' + res.message);
+        }
+      } catch (err) {
+        setHomeSkeleton(false);
+        alert('Gagal sync: ' + err.message);
+      }
+    }
+
+    function setHomeSkeleton(show) {
+      document.getElementById('skeleton-list').classList.toggle('hidden', !show);
+      document.getElementById('cards-list').classList.toggle('hidden', show);
+      if (show) document.getElementById('pagination-bar').classList.add('hidden');
+    }
+
+    // ==================== NAVIGATION ====================
+    function switchTab(tab) {
+      ['home', 'studio', 'profile'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+      });
+      document.getElementById(`view-${tab}`).classList.remove('hidden');
+
+      document.getElementById('nav-home').className = tab === 'home' ? 'flex flex-col items-center text-sky-400' : 'flex flex-col items-center text-slate-500';
+      document.getElementById('nav-profile').className = tab === 'profile' ? 'flex flex-col items-center text-sky-400' : 'flex flex-col items-center text-slate-500';
+
+      if (tab === 'home') {
+        document.getElementById('header-title').innerText = 'Cardylet';
+        document.getElementById('header-subtitle').innerText = `${allCards.length} Kartu Tersimpan`;
+      } else if (tab === 'studio') {
+        document.getElementById('header-title').innerText = studioState.id ? 'Edit Kartu' : 'Kartu Baru';
+        document.getElementById('header-subtitle').innerText = 'Kustomisasi desain sesukamu';
+      } else if (tab === 'profile') {
+        document.getElementById('header-title').innerText = 'Profil';
+        document.getElementById('header-subtitle').innerText = 'Informasi Akun';
+        document.getElementById('stat-total-cards').innerText = allCards.length;
+        const cats = new Set(allCards.map(c => c.category || 'Umum'));
+        document.getElementById('stat-total-cats').innerText = cats.size;
+      }
+    }
+
+    // ==================== HOME: LAYOUT, FILTER, SORT, PAGINATION ====================
+    function toggleLayoutMode() {
+      layoutMode = layoutMode === 'stack' ? 'grid' : 'stack';
+      localStorage.setItem('cardylet_layout', layoutMode);
+      updateLayoutToggleIcon();
+      currentPage = 1;
+      renderCards();
+    }
+
+    function updateLayoutToggleIcon() {
+      const btn = document.getElementById('btn-layout-toggle');
+      if (layoutMode === 'stack') {
+        btn.innerHTML = '<i class="fa-solid fa-grip"></i>';
+        btn.title = 'Ubah ke Tampilan Grid 2 Kolom';
+      } else {
+        btn.innerHTML = '<i class="fa-solid fa-layer-group"></i>';
+        btn.title = 'Ubah ke Tampilan Tumpukan Wallet';
+      }
+    }
+
+    function populateCategories() {
+      const select = document.getElementById('filter-category');
+      const datalist = document.getElementById('category-suggestions');
+      const cats = new Set(allCards.map(c => (c.category || 'Umum').trim()).filter(Boolean));
+
+      select.innerHTML = '<option value="ALL">Semua Kategori</option>';
+      datalist.innerHTML = '';
+
+      cats.forEach(c => {
+        select.innerHTML += `<option value="${c}">${c}</option>`;
+        datalist.innerHTML += `<option value="${c}">`;
+      });
+    }
+
+    function resetAndRender() {
+      currentPage = 1;
+      renderCards();
+    }
+
+    function changePage(delta) {
+      currentPage += delta;
+      renderCards();
+    }
+
+    function renderCards() {
+      const query = document.getElementById('search-input').value.toLowerCase();
+      const cat = document.getElementById('filter-category').value;
+      const sort = document.getElementById('sort-by').value;
+
+      let filtered = allCards.filter(c => {
+        const matchSearch = (c.title || '').toLowerCase().includes(query) || (c.code_value || '').toLowerCase().includes(query);
+        const matchCat = cat === 'ALL' || (c.category || 'Umum') === cat;
+        return matchSearch && matchCat;
+      });
+
+      filtered.sort((a, b) => {
+        if (sort === 'newest') return new Date(b.created_at) - new Date(a.created_at);
+        if (sort === 'oldest') return new Date(a.created_at) - new Date(b.created_at);
+        if (sort === 'az') return (a.title || '').localeCompare(b.title || '');
+        if (sort === 'za') return (b.title || '').localeCompare(a.title || '');
+        return 0;
+      });
+
+      const itemsPerPage = layoutMode === 'stack' ? 8 : 6;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const start = (currentPage - 1) * itemsPerPage;
+      const paginated = filtered.slice(start, start + itemsPerPage);
+
+      const container = document.getElementById('cards-list');
+      if (paginated.length === 0) {
+        container.className = 'flex-1';
+        container.innerHTML = `<div class="text-center py-16 text-slate-500 text-xs">Belum ada kartu yang cocok.<br>Tekan tombol <b>+</b> di bawah untuk membuat.</div>`;
+        document.getElementById('pagination-bar').classList.add('hidden');
+        return;
+      }
+
+      container.innerHTML = '';
+
+      if (layoutMode === 'stack') {
+        container.className = 'flex flex-col pt-1 pb-4 flex-1';
+        paginated.forEach((card, idx) => {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'wallet-stack-item animate-card-in cursor-pointer';
+          wrapper.style.animationDelay = `${idx * 65}ms`;
+          wrapper.style.zIndex = idx + 1;
+          wrapper.onclick = () => openCardModal(card);
+
+          const cardEl = document.createElement('div');
+          cardEl.className = 'w-full credit-card-ratio rounded-2xl relative overflow-hidden border border-white/15';
+          renderCardVisual(cardEl, card, 1);
+
+          wrapper.appendChild(cardEl);
+          container.appendChild(wrapper);
+        });
+      } else {
+        container.className = 'grid grid-cols-2 gap-3 content-start flex-1';
+        paginated.forEach((card, idx) => {
+          const itemBox = document.createElement('div');
+          itemBox.className = 'bg-slate-800/70 border border-slate-700/70 rounded-2xl p-2 flex flex-col gap-2 cursor-pointer active:scale-[0.97] transition-transform animate-card-in shadow-md';
+          itemBox.style.animationDelay = `${idx * 60}ms`;
+          itemBox.onclick = () => openCardModal(card);
+
+          const cardEl = document.createElement('div');
+          cardEl.className = 'w-full credit-card-ratio rounded-xl relative overflow-hidden border border-white/10';
+          renderCardVisual(cardEl, card, 0.48);
+
+          const meta = document.createElement('div');
+          meta.className = 'px-1 pb-0.5';
+          meta.innerHTML = `
+            <p class="text-xs font-bold text-white truncate">${card.title}</p>
+            <p class="text-[10px] text-slate-400 truncate">${card.category || 'Umum'}</p>
+          `;
+
+          itemBox.appendChild(cardEl);
+          itemBox.appendChild(meta);
+          container.appendChild(itemBox);
+        });
+      }
+
+      const pagBar = document.getElementById('pagination-bar');
+      if (filtered.length > itemsPerPage) {
+        pagBar.classList.remove('hidden');
+        document.getElementById('page-info').innerText = `Hal ${currentPage} / ${totalPages}`;
+        document.getElementById('btn-prev').disabled = currentPage === 1;
+        document.getElementById('btn-next').disabled = currentPage === totalPages;
+      } else {
+        pagBar.classList.add('hidden');
+      }
+    }
+
+    function renderCardVisual(container, card, scaleFactor = 1) {
+      let layers = [];
+      try { layers = JSON.parse(card.canvas_json || '[]'); } catch(e) {}
+
+      if (card.bg_url && card.bg_url.startsWith('http')) {
+        container.style.background = `url('${card.bg_url}') center/cover no-repeat`;
+      } else if (card.bg_url && card.bg_url.startsWith('linear-gradient')) {
+        container.style.background = card.bg_url;
+      } else {
+        container.style.background = 'linear-gradient(135deg, #4f46e5, #0f172a)';
+      }
+
+      let html = '';
+      layers.forEach(l => {
+        if (l.type === 'text') {
+          const scaledSize = Math.max(7, Math.round(l.size * scaleFactor));
+          html += `<div style="position:absolute; left:${l.x}%; top:${l.y}%; color:${l.color}; font-size:${scaledSize}px; font-weight:700; white-space:nowrap; text-shadow: 0 1px 3px rgba(0,0,0,0.45);">${l.text}</div>`;
+        } else if (l.type === 'image') {
+          const scaledWidth = Math.max(14, Math.round(l.width * scaleFactor));
+          html += `<img src="${l.src}" style="position:absolute; left:${l.x}%; top:${l.y}%; width:${scaledWidth}px; height:auto; pointer-events:none;">`;
+        }
+      });
+
+      container.innerHTML = html;
+    }
+
+    // ==================== CARD MODAL (SCAN VIEW) ====================
+    function openCardModal(card) {
+      activeModalCard = card;
+      document.getElementById('modal-title').innerText = card.title;
+      document.getElementById('modal-category').innerText = card.category || 'Umum';
+
+      const preview = document.getElementById('modal-card-preview');
+      renderCardVisual(preview, card, 1);
+
+      const codeBox = document.getElementById('modal-code-box');
+      const codeRender = document.getElementById('modal-code-render');
+      const codeText = document.getElementById('modal-code-text');
+      codeRender.innerHTML = '';
+      codeText.innerText = '';
+
+      if (card.code_type === 'QR_GEN' && card.code_value) {
+        codeBox.classList.remove('hidden');
+        new QRCode(codeRender, { text: card.code_value, width: 160, height: 160 });
+        codeText.innerText = card.code_value;
+      } else if (card.code_type === 'BAR_GEN' && card.code_value) {
+        codeBox.classList.remove('hidden');
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        codeRender.appendChild(svg);
+        JsBarcode(svg, card.code_value, { format: 'CODE128', width: 2, height: 65, displayValue: false });
+        codeText.innerText = card.code_value;
+      } else if (card.code_type === 'IMG_UPLOAD' && card.code_url) {
+        codeBox.classList.remove('hidden');
+        codeRender.innerHTML = `<img src="${card.code_url}" class="max-h-44 object-contain">`;
+      } else {
+        codeBox.classList.add('hidden');
+      }
+
+      document.getElementById('card-modal').classList.remove('hidden');
+    }
+
+    function closeCardModal() {
+      document.getElementById('card-modal').classList.add('hidden');
+      activeModalCard = null;
+    }
+
+    async function deleteCurrentCard() {
+      if (!activeModalCard || !confirm(`Hapus kartu "${activeModalCard.title}"?`)) return;
+      const id = activeModalCard.id;
+      closeCardModal();
+      setLoader(true, 'Menghapus kartu...');
+      try {
+        const res = await callApi({ action: 'deleteCard', auth: authSession, data: { id } });
+        setLoader(false);
+        if (res.status === 'success') {
+          allCards = res.cards;
+          localStorage.setItem('cardylet_cards', JSON.stringify(allCards));
+          populateCategories();
+          renderCards();
+        } else {
+          alert('Gagal menghapus: ' + res.message);
+        }
+      } catch (err) {
+        setLoader(false);
+        alert('Gagal menghapus: ' + err.message);
+      }
+    }
+
+    // ==================== CARD STUDIO (DRAG & DROP DESIGNER) ====================
+    function openNewCardStudio() {
+      populateCategories();
+      studioState = {
+        id: null,
+        created_at: null,
+        bgType: 'gradient',
+        bgColor1: '#4f46e5',
+        bgColor2: '#0f172a',
+        bgImage: '',
+        codeImage: '',
+        layers: [
+          { id: 'L1', type: 'text', text: 'MEMBER CARD', x: 7, y: 12, color: '#ffffff', size: 18 },
+          { id: 'L2', type: 'text', text: 'Muhammad Ghiyats R.', x: 7, y: 76, color: '#e2e8f0', size: 13 }
+        ],
+        selectedLayerId: null
+      };
+      document.getElementById('card-title').value = '';
+      document.getElementById('card-category').value = '';
+      document.getElementById('code-type').value = 'NONE';
+      document.getElementById('code-value').value = '';
+      document.getElementById('code-file-status').classList.add('hidden');
+      toggleCodeInput();
+      renderStudioCanvas();
+      switchTab('studio');
+    }
+
+    function editCurrentCard() {
+      const c = activeModalCard;
+      closeCardModal();
+      populateCategories();
+      let layers = [];
+      try { layers = JSON.parse(c.canvas_json || '[]'); } catch(e) {}
+
+      studioState = {
+        id: c.id,
+        created_at: c.created_at,
+        bgType: c.bg_url && c.bg_url.startsWith('http') ? 'image' : 'gradient',
+        bgColor1: '#4f46e5',
+        bgColor2: '#0f172a',
+        bgImage: c.bg_url || '',
+        codeImage: c.code_url || '',
+        layers: layers,
+        selectedLayerId: null
+      };
+
+      document.getElementById('card-title').value = c.title || '';
+      document.getElementById('card-category').value = c.category || '';
+      document.getElementById('code-type').value = c.code_type || 'NONE';
+      document.getElementById('code-value').value = c.code_value || '';
+      toggleCodeInput();
+      renderStudioCanvas();
+      switchTab('studio');
+    }
+
+    function updateBgGradient() {
+      const c1 = document.getElementById('bg-color-1').value;
+      const c2 = document.getElementById('bg-color-2').value;
+      studioState.bgType = 'gradient';
+      studioState.bgImage = `linear-gradient(135deg, ${c1}, ${c2})`;
+      renderStudioCanvas();
+    }
+
+    function handleBgUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      compressImage(file, 800, 0.8, base64 => {
+        studioState.bgType = 'image';
+        studioState.bgImage = base64;
+        renderStudioCanvas();
+      });
+    }
+
+    function addTextLayer() {
+      const newId = 'L-' + Date.now();
+      studioState.layers.push({
+        id: newId,
+        type: 'text',
+        text: 'Teks Baru',
+        x: 20,
+        y: 45,
+        color: '#ffffff',
+        size: 16
+      });
+      studioState.selectedLayerId = newId;
+      renderStudioCanvas();
+    }
+
+    function handleStickerUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      compressImage(file, 300, 0.85, base64 => {
+        const newId = 'L-' + Date.now();
+        studioState.layers.push({
+          id: newId,
+          type: 'image',
+          src: base64,
+          x: 65,
+          y: 15,
+          width: 60
+        });
+        studioState.selectedLayerId = newId;
+        renderStudioCanvas();
+      });
+    }
+
+    function handleCodeImgUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      compressImage(file, 500, 0.9, base64 => {
+        studioState.codeImage = base64;
+        document.getElementById('code-file-status').classList.remove('hidden');
+      });
+    }
+
+    function toggleCodeInput() {
+      const val = document.getElementById('code-type').value;
+      document.getElementById('code-gen-box').classList.toggle('hidden', val !== 'QR_GEN' && val !== 'BAR_GEN');
+      document.getElementById('code-upload-box').classList.toggle('hidden', val !== 'IMG_UPLOAD');
+    }
+
+    function selectLayer(id) {
+      studioState.selectedLayerId = id;
+      renderStudioCanvas();
+    }
+
+    function deselectAll() {
+      studioState.selectedLayerId = null;
+      renderStudioCanvas();
+    }
+
+    function updateSelectedLayer(prop, val) {
+      const layer = studioState.layers.find(l => l.id === studioState.selectedLayerId);
+      if (!layer) return;
+      layer[prop] = val;
+      renderStudioCanvas(false);
+    }
+
+    function deleteSelectedLayer() {
+      studioState.layers = studioState.layers.filter(l => l.id !== studioState.selectedLayerId);
+      studioState.selectedLayerId = null;
+      renderStudioCanvas();
+    }
+
+    function renderStudioCanvas(syncControls = true) {
+      const canvas = document.getElementById('design-canvas');
+      if (studioState.bgType === 'image' && studioState.bgImage) {
+        canvas.style.background = `url('${studioState.bgImage}') center/cover no-repeat`;
+      } else if (studioState.bgImage) {
+        canvas.style.background = studioState.bgImage;
+      } else {
+        canvas.style.background = 'linear-gradient(135deg, #4f46e5, #0f172a)';
+      }
+
+      canvas.innerHTML = '';
+      studioState.layers.forEach(l => {
+        const el = document.createElement(l.type === 'text' ? 'div' : 'img');
+        el.className = 'draggable-item ' + (l.id === studioState.selectedLayerId ? 'selected' : '');
+        el.style.left = l.x + '%';
+        el.style.top = l.y + '%';
+        el.dataset.id = l.id;
+
+        if (l.type === 'text') {
+          el.innerText = l.text;
+          el.style.color = l.color;
+          el.style.fontSize = l.size + 'px';
+          el.style.fontWeight = '700';
+          el.style.whiteSpace = 'nowrap';
+        } else {
+          el.src = l.src;
+          el.style.width = l.width + 'px';
+        }
+
+        el.onclick = (e) => {
+          e.stopPropagation();
+          selectLayer(l.id);
+        };
+
+        canvas.appendChild(el);
+      });
+
+      interact('.draggable-item').draggable({
+        listeners: {
+          move(event) {
+            const target = event.target;
+            const rect = canvas.getBoundingClientRect();
+            const layer = studioState.layers.find(l => l.id === target.dataset.id);
+            if (!layer) return;
+
+            layer.x = Math.max(-10, Math.min(90, layer.x + (event.dx / rect.width) * 100));
+            layer.y = Math.max(-10, Math.min(90, layer.y + (event.dy / rect.height) * 100));
+
+            target.style.left = layer.x + '%';
+            target.style.top = layer.y + '%';
+          }
+        }
+      });
+
+      const panel = document.getElementById('element-controls');
+      const active = studioState.layers.find(l => l.id === studioState.selectedLayerId);
+      if (active) {
+        panel.classList.remove('hidden');
+        document.getElementById('text-edit-group').classList.toggle('hidden', active.type !== 'text');
+        document.getElementById('size-edit-group').classList.toggle('hidden', active.type !== 'image');
+
+        if (syncControls && active.type === 'text') {
+          document.getElementById('edit-text-val').value = active.text;
+          document.getElementById('edit-text-color').value = active.color;
+          document.getElementById('edit-text-size').value = active.size;
+        } else if (syncControls && active.type === 'image') {
+          document.getElementById('edit-item-width').value = active.width;
+        }
+      } else {
+        panel.classList.add('hidden');
+      }
+    }
+
+    async function saveCardToServer() {
+      const title = document.getElementById('card-title').value.trim();
+      if (!title) return alert('Nama kartu wajib diisi bre!');
+
+      const payloadData = {
+        id: studioState.id,
+        created_at: studioState.created_at,
+        title: title,
+        category: document.getElementById('card-category').value.trim() || 'Umum',
+        bg_image: studioState.bgImage || 'linear-gradient(135deg, #4f46e5, #0f172a)',
+        code_type: document.getElementById('code-type').value,
+        code_value: document.getElementById('code-value').value.trim(),
+        code_image: studioState.codeImage,
+        canvas_json: JSON.stringify(studioState.layers)
+      };
+
+      setLoader(true, 'Menyimpan ke Drive & Sheets...');
+      try {
+        const res = await callApi({ action: 'saveCard', auth: authSession, data: payloadData });
+        setLoader(false);
+        if (res.status === 'success') {
+          allCards = res.cards;
+          localStorage.setItem('cardylet_cards', JSON.stringify(allCards));
+          populateCategories();
+          renderCards();
+          switchTab('home');
+        } else {
+          alert('Error: ' + res.message);
+        }
+      } catch (err) {
+        setLoader(false);
+        alert('Gagal menyimpan: ' + err.message);
+      }
+    }
+
+    // ==================== IMAGE COMPRESSOR ====================
+    function compressImage(file, maxWidth, quality, callback) {
+      const reader = new FileReader();
+      reader.onload = event => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let w = img.width;
+          let h = img.height;
+          if (w > maxWidth) {
+            h = Math.round((h * maxWidth) / w);
+            w = maxWidth;
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          callback(canvas.toDataURL('image/png', quality));
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function setLoader(show, text = 'Memproses...') {
+      document.getElementById('loader-text').innerText = text;
+      document.getElementById('loader').classList.toggle('hidden', !show);
+    }
+  </script>
+</body>
+</html>
